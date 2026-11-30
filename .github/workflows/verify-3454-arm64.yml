@@ -1,0 +1,35 @@
+name: Verify ASVS PR 3454 on ARM64
+on:
+  push:
+    branches: [codex/verify-3454-arm64]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: cvas22/ASVS
+          ref: 7c348f04f3e717f1174ea50f5f37487486547f7e
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: amd64
+      - name: Build document image and English documents
+        run: |
+          test "$(uname -m)" = aarch64
+          docker build ./docker --tag ghcr.io/owasp/asvs/documentbuilder:latest
+          test "$(docker image inspect ghcr.io/owasp/asvs/documentbuilder:latest --format '{{.Architecture}}')" = amd64
+          rm -f 5.0/dist/en/*.pdf
+          make -o docker 5.0 LANGS=en
+          pdf=(5.0/dist/en/*.pdf)
+          test -s "${pdf[0]}"
+          test "$(head -c5 "${pdf[0]}")" = '%PDF-'
+          sha256sum "${pdf[0]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ASVS-English-PDF
+          path: 5.0/dist/en/*.pdf
+          if-no-files-found: error
